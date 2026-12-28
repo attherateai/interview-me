@@ -31,8 +31,8 @@ async function getPostgresURL(): Promise<string> {
 
   if (dbChoice.toLowerCase() === 'l') {
     console.log('Setting up local Postgres instance with Docker...');
-    await setupLocalPostgres();
-    return 'postgres://postgres:postgres@localhost:54322/postgres';
+    const password = await setupLocalPostgres();
+    return `postgres://postgres:${password}@localhost:54322/postgres`;
   } else {
     console.log(
       'You can find Postgres databases at: https://vercel.com/marketplace?category=databases'
@@ -41,7 +41,25 @@ async function getPostgresURL(): Promise<string> {
   }
 }
 
-async function setupLocalPostgres() {
+const COMPOSE_FILE = path.join(process.cwd(), 'docker-compose.yml');
+
+/** The mode of writeFile applies to new files only, hence the chmod. */
+async function writePrivateFile(file: string, content: string) {
+  await fs.writeFile(file, content, { mode: 0o600 });
+  await fs.chmod(file, 0o600);
+}
+
+/**
+ * Postgres keeps the password of its first start in the data volume, so a
+ * second run has to reuse the one in the existing compose file.
+ */
+async function getLocalPassword(): Promise<string> {
+  const existing = await fs.readFile(COMPOSE_FILE, 'utf8').catch(() => '');
+  const match = existing.match(/POSTGRES_PASSWORD: (\S+)/);
+  return match ? match[1] : crypto.randomBytes(24).toString('hex');
+}
+
+async function setupLocalPostgres(): Promise<string> {
   console.log('Checking if Docker is installed...');
   try {
     await execAsync('docker --version');
@@ -57,6 +75,7 @@ async function setupLocalPostgres() {
   }
 
   console.log('Creating docker-compose.yml file...');
+  const password = await getLocalPassword();
   const dockerComposeContent = `
 services:
   postgres:
@@ -65,9 +84,9 @@ services:
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${password}
     ports:
-      - "54322:5432"
+      - "127.0.0.1:54322:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -75,10 +94,7 @@ volumes:
   postgres_data:
 `;
 
-  await fs.writeFile(
-    path.join(process.cwd(), 'docker-compose.yml'),
-    dockerComposeContent
-  );
+  await writePrivateFile(COMPOSE_FILE, dockerComposeContent);
   console.log('docker-compose.yml file created.');
 
   console.log('Starting Docker container with `docker compose up -d`...');
@@ -91,9 +107,9 @@ volumes:
     );
     process.exit(1);
   }
+
+  return password;
 }
-
-
 
 function generateAuthSecret(): string {
   console.log('Step 5: Generating AUTH_SECRET...');
@@ -106,7 +122,7 @@ async function writeEnvFile(envVars: Record<string, string>) {
     .map(([key, value]) => `${key}=${value}`)
     .join('\n');
 
-  await fs.writeFile(path.join(process.cwd(), '.env'), envContent);
+  await writePrivateFile(path.join(process.cwd(), '.env'), envContent);
   console.log('.env file created with the necessary variables.');
 }
 

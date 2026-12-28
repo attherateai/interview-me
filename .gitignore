@@ -38,4 +38,5 @@ next-env.d.ts
 
 # Docker
 postgres_data/
+docker-compose.yml
 .env*.local

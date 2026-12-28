@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/card';
 
 import { useActionState } from 'react';
-import { TeamDataWithMembers, User } from '@/lib/db/schema';
+import { ClientUser, TeamDataWithMembers, User } from '@/lib/db/schema';
 import { removeTeamMember, inviteTeamMember } from '@/app/(login)/actions';
 import useSWR from 'swr';
 import { Suspense } from 'react';
@@ -23,6 +23,7 @@ import { Loader2, PlusCircle } from 'lucide-react';
 type ActionState = {
   error?: string;
   success?: string;
+  inviteLink?: string;
 };
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
@@ -147,7 +148,7 @@ function InviteTeamMemberSkeleton() {
 }
 
 function InviteTeamMember() {
-  const { data: user } = useSWR<User>('/api/user', fetcher);
+  const { data: user } = useSWR<ClientUser>('/api/user', fetcher);
   const isOwner = user?.role === 'owner';
   const [inviteState, inviteAction, isInvitePending] = useActionState<
     ActionState,
@@ -197,6 +198,9 @@ function InviteTeamMember() {
           )}
           {inviteState?.success && (
             <p className="text-green-500">{inviteState.success}</p>
+          )}
+          {inviteState?.inviteLink && (
+            <Input readOnly value={inviteState.inviteLink} />
           )}
           <Button
             type="submit"

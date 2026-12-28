@@ -1,6 +1,11 @@
 import { desc, and, eq, isNull } from 'drizzle-orm';
 import { db } from './drizzle';
-import { activityLogs, teamMembers, teams, users } from './schema';
+import {
+  activityLogs,
+  teamMembers,
+  users,
+  type ClientUser
+} from './schema';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth/session';
 
@@ -10,7 +15,7 @@ export async function getUser() {
     return null;
   }
 
-  const sessionData = await verifyToken(sessionCookie.value);
+  const sessionData = await verifyToken(sessionCookie.value).catch(() => null);
   if (
     !sessionData ||
     !sessionData.user ||
@@ -29,20 +34,38 @@ export async function getUser() {
     .where(and(eq(users.id, sessionData.user.id), isNull(users.deletedAt)))
     .limit(1);
 
-  if (user.length === 0) {
+  if (
+    user.length === 0 ||
+    user[0].sessionVersion !== sessionData.sessionVersion
+  ) {
     return null;
   }
 
   return user[0];
 }
 
+/** The signed-in user as the browser may see it, without the password hash. */
+export async function getClientUser(): Promise<ClientUser | null> {
+  const user = await getUser();
+  if (!user) {
+    return null;
+  }
 
+  const membership = await getUserWithTeam(user.id);
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: membership?.teamRole ?? 'member'
+  };
+}
 
 export async function getUserWithTeam(userId: number) {
   const result = await db
     .select({
       user: users,
-      teamId: teamMembers.teamId
+      teamId: teamMembers.teamId,
+      teamRole: teamMembers.role
     })
     .from(users)
     .leftJoin(teamMembers, eq(users.id, teamMembers.userId))
