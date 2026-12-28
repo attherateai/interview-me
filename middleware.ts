@@ -23,7 +23,9 @@ export async function middleware(request: NextRequest) {
       res.cookies.set({
         name: 'session',
         value: await signToken({
-          ...parsed,
+          user: parsed.user,
+          authenticatedAt: parsed.authenticatedAt,
+          sessionVersion: parsed.sessionVersion,
           expires: expiresInOneDay.toISOString()
         }),
         httpOnly: true,

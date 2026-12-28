@@ -17,6 +17,8 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   deletedAt: timestamp('deleted_at'),
+  // Raised to revoke every session token issued before.
+  sessionVersion: integer('session_version').notNull().default(0),
 });
 
 export const teams = pgTable('teams', {
@@ -61,6 +63,15 @@ export const invitations = pgTable('invitations', {
     .references(() => users.id),
   invitedAt: timestamp('invited_at').notNull().defaultNow(),
   status: varchar('status', { length: 20 }).notNull().default('pending'),
+  // SHA-256 of the token in the invitation link; the token itself is not stored.
+  tokenHash: varchar('token_hash', { length: 64 }).unique(),
+  expiresAt: timestamp('expires_at'),
+});
+
+export const rateLimits = pgTable('rate_limits', {
+  key: varchar('key', { length: 64 }).primaryKey(),
+  attempts: integer('attempts').notNull().default(0),
+  windowStart: timestamp('window_start').notNull().defaultNow(),
 });
 
 export const teamsRelations = relations(teams, ({ many }) => ({
@@ -108,6 +119,8 @@ export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
 }));
 
 export type User = typeof users.$inferSelect;
+// What the browser may see. Role is the role in the user's team.
+export type ClientUser = Pick<User, 'id' | 'name' | 'email' | 'role'>;
 export type NewUser = typeof users.$inferInsert;
 export type Team = typeof teams.$inferSelect;
 export type NewTeam = typeof teams.$inferInsert;
